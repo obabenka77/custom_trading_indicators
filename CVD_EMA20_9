@@ -1,0 +1,90 @@
+const predef = require("../tools/predef");
+const meta = require("../tools/meta");
+const EMA = require("../tools/EMA");
+
+class cumulativeDeltaEMA {
+    init() {
+        this.last = 0;
+        this.ema9fn = EMA(9);
+        this.ema20fn = EMA(20);
+    }
+
+    map(d, i, history) {
+        const strongUpDown = this.props.strongUpDown;
+        const delta = d.offerVolume() - d.bidVolume();
+        
+        // Use the persisted 'this.last' for the Open, then update for Close
+        const open = this.last;
+        const close = open + delta;
+        
+        // Update the state for the next bar
+        this.last = close;
+
+        const high = Math.max(open, close);
+        const low = Math.min(open, close);
+
+        const prevd = i > 0 ? history.prior() : d;
+        const upDown = (strong) => {
+            if (strong) {
+                return {
+                    up: d.close() > prevd.high(),
+                    down: d.close() < prevd.low()
+                };
+            }
+            return { up: d.close() > d.open(), down: d.close() < d.open() };
+        };
+
+        const ud = upDown(strongUpDown);
+        let barColor = "#7e838c"; // Neutral
+        if (ud.down) barColor = "#f44336"; // Red
+        else if (ud.up) barColor = "#4caf50"; // Green
+
+        return {
+            open,
+            high,
+            low,
+            close,
+            ema9: this.ema9fn(close),
+            ema20: this.ema20fn(close),
+            // Style object for the 'cumulative' plotter
+            open_color: barColor,
+            close_color: barColor,
+            high_color: barColor,
+            low_color: barColor,
+            style: {
+                candle: {
+                    color: barColor,
+                    upColor: barColor,
+                    downColor: barColor
+                }
+            }
+        };
+    }
+}
+
+module.exports = {
+    name: "cumulativeDeltaEMA",
+    title: "CVD + EMA Bars",
+    calculator: cumulativeDeltaEMA,
+    params: {
+        strongUpDown: predef.paramSpecs.bool(true),
+    },
+    inputType: meta.InputType.BARS,
+    areaChoice: meta.AreaChoice.NEW,
+    scaler: predef.scalers.multiPath(["open", "high", "low", "close", "ema9", "ema20"]),
+    plotter: [
+        { type: predef.plotters.cumulative },
+        { type: predef.plotters.line, field: "ema9" },
+        { type: predef.plotters.line, field: "ema20" }
+    ],
+    plots: {
+        ema9: "EMA 9",
+        ema20: "EMA 20"
+    },
+    schemeStyles: {
+        dark: {
+            ema9: { color: "#E6E6FA", lineWidth: 2 },  // Lavender
+            ema20: { color: "#4A90E2", lineWidth: 2 }  // Blue
+        }
+    }
+};
