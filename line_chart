@@ -1,0 +1,81 @@
+const predef = require("../tools/predef");
+const meta = require("../tools/meta");
+const EMA = require("../tools/EMA");
+
+class cumulativeDeltaLineEMA {
+    init() {
+        this.last = 0;
+        this.ema9fn = EMA(9);
+        this.ema20fn = EMA(20);
+    }
+
+    map(d, i, history) {
+        const strongUpDown = this.props.strongUpDown;
+        const delta = d.offerVolume() - d.bidVolume();
+        
+        const open = this.last;
+        const close = open + delta;
+        this.last = close;
+
+        const prevd = i > 0 ? history.prior() : d;
+        
+        const upDown = (strong) => {
+            if (strong) {
+                const isStrongUp = d.close() > prevd.high();
+                const isStrongDown = d.close() < prevd.low();
+                if (isStrongUp) return { up: true, down: false };
+                if (isStrongDown) return { up: false, down: true };
+                return { up: d.close() >= d.open(), down: d.close() < d.open() };
+            }
+            return { up: d.close() >= d.open(), down: d.close() < d.open() };
+        };
+
+        const ud = upDown(strongUpDown);
+        const barColor = ud.up ? "#4caf50" : "#f44336";
+
+        return {
+            // For a line chart, 'value' is the primary plot
+            value: close, 
+            ema9: this.ema9fn(close),
+            ema20: this.ema20fn(close),
+            style: {
+                // This tells the plotter to color the line segment 
+                // leading to this point
+                color: barColor 
+            }
+        };
+    }
+}
+
+module.exports = {
+    name: "cumulativeDeltaLineEMA",
+    title: "CVD Line + EMA (Binary Colors)",
+    calculator: cumulativeDeltaLineEMA,
+    params: {
+        strongUpDown: predef.paramSpecs.bool(true),
+    },
+    inputType: meta.InputType.BARS,
+    areaChoice: meta.AreaChoice.NEW,
+    // Scaler now tracks the 'value' (the line) and the EMAs
+    scaler: predef.scalers.multiPath(["value", "ema9", "ema20"]),
+    plotter: [
+        { 
+            type: predef.plotters.line, 
+            field: "value",
+            lineWidth: 3 // Thicker line to see the color transitions clearly
+        },
+        { type: predef.plotters.line, field: "ema9" },
+        { type: predef.plotters.line, field: "ema20" }
+    ],
+    plots: {
+        value: "CVD Line",
+        ema9: "EMA 9",
+        ema20: "EMA 20"
+    },
+    schemeStyles: {
+        dark: {
+            ema9: { color: "#E6E6FA", lineWidth: 2 },  // Lavender
+            ema20: { color: "#4A90E2", lineWidth: 2 }  // Blue
+        }
+    }
+};
