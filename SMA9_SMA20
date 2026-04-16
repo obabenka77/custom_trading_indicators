@@ -1,0 +1,86 @@
+const predef = require("../tools/predef");
+const meta = require("../tools/meta");
+const SMA = require("../tools/SMA");
+
+class cumulativeDeltaCandlesSMA {
+    init() {
+        this.last = 0;
+        this.sma9fn = SMA(9);
+        this.sma20fn = SMA(20);
+    }
+
+    map(d, i, history) {
+        const strongUpDown = this.props.strongUpDown;
+        const delta = d.offerVolume() - d.bidVolume();
+        
+        const open = this.last;
+        const close = open + delta;
+        this.last = close;
+
+        const high = Math.max(open, close);
+        const low = Math.min(open, close);
+
+        const prevd = i > 0 ? history.prior() : d;
+        
+        const upDown = (strong) => {
+            if (strong) {
+                const isStrongUp = d.close() > prevd.high();
+                const isStrongDown = d.close() < prevd.low();
+                if (isStrongUp) return { up: true, down: false };
+                if (isStrongDown) return { up: false, down: true };
+                return { up: d.close() >= d.open(), down: d.close() < d.open() };
+            }
+            return { up: d.close() >= d.open(), down: d.close() < d.open() };
+        };
+
+        const ud = upDown(strongUpDown);
+        const barColor = ud.up ? "#4caf50" : "#f44336";
+
+        return {
+            open,
+            high,
+            low,
+            close,
+            sma9: this.sma9fn(close),
+            sma20: this.sma20fn(close),
+            open_color: barColor,
+            close_color: barColor,
+            high_color: barColor,
+            low_color: barColor,
+            style: {
+                candle: {
+                    color: barColor,
+                    upColor: barColor,
+                    downColor: barColor
+                }
+            }
+        };
+    }
+}
+
+module.exports = {
+    name: "cvdDoubleSMA",
+    title: "CVD Candles (SMA 9 / SMA 20)",
+    calculator: cumulativeDeltaCandlesSMA,
+    params: {
+        strongUpDown: predef.paramSpecs.bool(true),
+    },
+    inputType: meta.InputType.BARS,
+    areaChoice: meta.AreaChoice.NEW,
+    scaler: predef.scalers.multiPath(["open", "high", "low", "close", "sma9", "sma20"]),
+    plotter: [
+        { type: predef.plotters.cumulative },
+        { type: predef.plotters.line, field: "sma9" },
+        { type: predef.plotters.line, field: "sma20" }
+    ],
+    plots: {
+        sma9: "SMA 9",
+        sma20: "SMA 20"
+    },
+    schemeStyles: {
+        dark: {
+            sma9: { color: "#E6E6FA", lineWidth: 2 },  // Lavender
+            sma20: { color: "#4A90E2", lineWidth: 2 }  // Blue
+        }
+    }
+};
