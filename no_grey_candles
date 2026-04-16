@@ -1,0 +1,97 @@
+const predef = require("../tools/predef");
+const meta = require("../tools/meta");
+const EMA = require("../tools/EMA");
+
+class cumulativeDeltaEMA {
+    init() {
+        this.last = 0;
+        this.ema9fn = EMA(9);
+        this.ema20fn = EMA(20);
+    }
+
+    map(d, i, history) {
+        const strongUpDown = this.props.strongUpDown;
+        const delta = d.offerVolume() - d.bidVolume();
+        
+        const open = this.last;
+        const close = open + delta;
+        this.last = close;
+
+        const high = Math.max(open, close);
+        const low = Math.min(open, close);
+
+        const prevd = i > 0 ? history.prior() : d;
+        
+        const upDown = (strong) => {
+            if (strong) {
+                // Returns true/false for strong conditions
+                const isStrongUp = d.close() > prevd.high();
+                const isStrongDown = d.close() < prevd.low();
+                
+                if (isStrongUp) return { up: true, down: false };
+                if (isStrongDown) return { up: false, down: true };
+                
+                // If strong condition is NOT met, default to standard OHLC comparison
+                // This removes the "Neutral" grey state
+                return { 
+                    up: d.close() >= d.open(), 
+                    down: d.close() < d.open() 
+                };
+            }
+            // Standard OHLC comparison
+            return { up: d.close() >= d.open(), down: d.close() < d.open() };
+        };
+
+        const ud = upDown(strongUpDown);
+        
+        // Binary color logic: Green if Up, Red if Down. No grey.
+        const barColor = ud.up ? "#4caf50" : "#f44336";
+
+        return {
+            open,
+            high,
+            low,
+            close,
+            ema9: this.ema9fn(close),
+            ema20: this.ema20fn(close),
+            open_color: barColor,
+            close_color: barColor,
+            high_color: barColor,
+            low_color: barColor,
+            style: {
+                candle: {
+                    color: barColor,
+                    upColor: barColor,
+                    downColor: barColor
+                }
+            }
+        };
+    }
+}
+
+module.exports = {
+    name: "cumulativeDeltaEMA",
+    title: "CVD + EMA Bars (Binary Colors)",
+    calculator: cumulativeDeltaEMA,
+    params: {
+        strongUpDown: predef.paramSpecs.bool(true),
+    },
+    inputType: meta.InputType.BARS,
+    areaChoice: meta.AreaChoice.NEW,
+    scaler: predef.scalers.multiPath(["open", "high", "low", "close", "ema9", "ema20"]),
+    plotter: [
+        { type: predef.plotters.cumulative },
+        { type: predef.plotters.line, field: "ema9" },
+        { type: predef.plotters.line, field: "ema20" }
+    ],
+    plots: {
+        ema9: "EMA 9",
+        ema20: "EMA 20"
+    },
+    schemeStyles: {
+        dark: {
+            ema9: { color: "#E6E6FA", lineWidth: 2 },  // Lavender
+            ema20: { color: "#4A90E2", lineWidth: 2 }  // Blue
+        }
+    }
+};
